@@ -1,0 +1,91 @@
+model:
+  name: Qwen/Qwen2.5-Omni-7B
+  pooler: mean
+  model_type: audio
+  force_download: false
+  model_args:
+    attn_implementation: flash_attention_2
+fabric:
+  accelerator: cuda
+  devices: 2
+  precision: bf16-mixed
+  strategy: deepspeed_stage_2
+dataset:
+  text_audio_datasets:
+    data_dir: data/
+    num_hard_negatives: 0
+    datasets:
+      - name: clotho/development
+        weight: 1.0
+      - name: macs/development_fixed
+        weight: 1.0
+      - name: urbansound8k/development
+        weight: 1.0 
+      - name: audiosetstrong/development
+        weight: 1.0
+      - name: fsd50k/development
+        weight: 1.0
+  max_batches: 20000
+dataloader: 
+  text_batch_size: 64 
+  audio_batch_size: 16
+  pin_memory: true
+  num_workers: 0
+text_processor_options:
+  return_tensors: pt
+  padding: longest
+  max_length: 128
+  truncation: true
+audio_processor_options:
+  return_tensors: pt
+  sampling_rate: 16000
+  padding: longest
+hyper_parameters:
+  loss: InfoNCELoss
+  loss_options:
+    temperature: 0.02
+    dims: [32, 64, 128, 256, 512, 1024, 2048, 3584]
+  optimizer: AdamW
+  activation_checkpointing: true
+  optimizer_options:
+    lr: 0.00001
+    betas:
+    - 0.9
+    - 0.999
+    eps: 1.0e-08
+    weight_decay: 0.01
+    amsgrad: false
+  epochs: 1
+  gradient_accumulation_steps: 1
+  global_batch: true
+callbacks:
+    - name: EvaluationCallback
+      options:
+        mteb_options:
+          tasks:
+            - name: STS12
+            - name: AudioCapsT2ARetrieval
+            - name: AudioCapsA2TRetrieval
+            - name: AudioSetStrongT2ARetrieval
+            - name: AudioSetStrongA2TRetrieval
+            - name: ClothoT2ARetrieval
+            - name: ClothoA2TRetrieval
+            - name: MACST2ARetrieval
+            - name: MACSA2TRetrieval
+            - name: UrbanSound8KA2TRetrieval
+          task_langs: [en]
+          encode_kwargs:
+            text_batch_size: 64
+            audio_batch_size: 16
+            max_length: 128
+        task_implementation: instruction-based
+        steps: 500
+    - name: WandBLogger
+      options:
+        metrics_logger_step: batch
+        experiment: audio-embedding-debug
+scheduler:
+  turn_on: true
+  warmup_min_lr: false
+  warmup_num_steps: 2000
+
